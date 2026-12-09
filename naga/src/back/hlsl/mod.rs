@@ -717,6 +717,19 @@ struct Wrapped {
     sampler_heaps: bool,
     // Mapping from SamplerIndexBufferKey to the name the namer returned.
     sampler_index_buffers: crate::FastHashMap<SamplerIndexBufferKey, String>,
+    /// Names of the array [`WrappedConstructor`] and [`WrappedZeroValue`] functions
+    /// that have been written.
+    ///
+    /// Those functions are named after the structure of their array type (see
+    /// [`TypeInner::hlsl_type_id`]), but `types` tracks them by [`Handle<Type>`]. A module
+    /// can hold several distinct handles for structurally identical array types, for
+    /// instance when a WGSL `alias` gives `array<u32, 2>` a name. Each of them would
+    /// produce a function with the same name, which HLSL rejects as a redefinition,
+    /// so we also check the name before writing one.
+    ///
+    /// [`TypeInner::hlsl_type_id`]: crate::TypeInner::hlsl_type_id
+    /// [`Handle<Type>`]: crate::Handle
+    array_function_names: crate::FastHashSet<String>,
 }
 
 impl Wrapped {
@@ -724,8 +737,16 @@ impl Wrapped {
         self.types.insert(r#type)
     }
 
+    /// Records that the function called `name` is being written.
+    ///
+    /// Returns `false` if a function with that name has been written already.
+    fn insert_array_function_name(&mut self, name: String) -> bool {
+        self.array_function_names.insert(name)
+    }
+
     fn clear(&mut self) {
         self.types.clear();
+        self.array_function_names.clear();
     }
 }
 

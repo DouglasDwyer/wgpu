@@ -828,6 +828,18 @@ impl<W: Write> super::Writer<'_, W> {
         const ARGUMENT_VARIABLE_NAME: &str = "arg";
         const RETURN_VARIABLE_NAME: &str = "ret";
 
+        // Structurally identical array types share a function name,
+        // so make sure that we only write it once. See `Wrapped::array_function_names`.
+        if matches!(
+            module.types[constructor.ty].inner,
+            crate::TypeInner::Array { .. }
+        ) {
+            let name = crate::TypeInner::hlsl_type_id(constructor.ty, module.to_ctx(), &self.names)?;
+            if !self.wrapped.insert_array_function_name(format!("Construct{name}")) {
+                return Ok(());
+            }
+        }
+
         // Write function return type and name
         if let crate::TypeInner::Array { base, size, .. } = module.types[constructor.ty].inner {
             write!(self.out, "typedef ")?;
@@ -2428,6 +2440,18 @@ impl<W: Write> super::Writer<'_, W> {
         zero_value: WrappedZeroValue,
     ) -> BackendResult {
         use crate::back::INDENT;
+
+        // Structurally identical array types share a function name,
+        // so make sure that we only write it once. See `Wrapped::array_function_names`.
+        if matches!(
+            module.types[zero_value.ty].inner,
+            crate::TypeInner::Array { .. }
+        ) {
+            let name = crate::TypeInner::hlsl_type_id(zero_value.ty, module.to_ctx(), &self.names)?;
+            if !self.wrapped.insert_array_function_name(format!("ZeroValue{name}")) {
+                return Ok(());
+            }
+        }
 
         // Write function return type and name
         if let crate::TypeInner::Array { base, size, .. } = module.types[zero_value.ty].inner {
