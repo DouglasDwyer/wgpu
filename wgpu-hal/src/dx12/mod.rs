@@ -1857,18 +1857,20 @@ impl crate::Queue for Queue {
     }
 
     unsafe fn wait_for_idle(&self) -> Result<(), crate::DeviceError> {
-        let value = self
-            .idle_fence_value
-            .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
-            + 1;
-        unsafe { self.raw.Signal(&self.idle_fence, value) }
-            .into_device_result("Signal idle fence")?;
-        unsafe {
-            self.idle_fence
-                .SetEventOnCompletion(value, self.idle_event.0)
+        for queue in [&self.raw, &self.present_queue] {
+            let value = self
+                .idle_fence_value
+                .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+                + 1;
+            unsafe { queue.Signal(&self.idle_fence, value) }
+                .into_device_result("Signal idle fence")?;
+            unsafe {
+                self.idle_fence
+                    .SetEventOnCompletion(value, self.idle_event.0)
+            }
+            .into_device_result("SetEventOnCompletion")?;
+            unsafe { Threading::WaitForSingleObject(self.idle_event.0, Threading::INFINITE) };
         }
-        .into_device_result("SetEventOnCompletion")?;
-        unsafe { Threading::WaitForSingleObject(self.idle_event.0, Threading::INFINITE) };
         Ok(())
     }
 }
