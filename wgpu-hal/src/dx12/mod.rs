@@ -763,6 +763,7 @@ unsafe impl Sync for DeviceShared {}
 
 pub struct Device {
     raw: Direct3D12::ID3D12Device,
+    raw_queue: Direct3D12::ID3D12CommandQueue,
     present_queue: Direct3D12::ID3D12CommandQueue,
     idler: Idler,
     features: wgt::Features,
@@ -804,6 +805,8 @@ unsafe impl Sync for Device {}
 
 pub struct Queue {
     raw: Direct3D12::ID3D12CommandQueue,
+    present_queue: Direct3D12::ID3D12CommandQueue,
+    present_wait: Mutex<Option<(Direct3D12::ID3D12Fence, u64)>>,
     temp_lists: Mutex<Vec<Option<Direct3D12::ID3D12CommandList>>>,
     idle_fence: Direct3D12::ID3D12Fence,
     idle_event: Event,
@@ -1774,7 +1777,7 @@ impl crate::Queue for Queue {
     unsafe fn submit(
         &self,
         command_buffers: &[&CommandBuffer],
-        _surface_textures: &[&Texture],
+        surface_textures: &[&Texture],
         (signal_fence, signal_value): (&Fence, crate::FenceValue),
     ) -> Result<(), crate::DeviceError> {
         let mut temp_lists = self.temp_lists.lock();
@@ -1812,11 +1815,9 @@ impl crate::Queue for Queue {
             }
         }
 
-        // Note the lack of synchronization here between the main Direct queue
-        // and the dedicated presentation queue. This is automatically handled
-        // by the D3D runtime by detecting uses of resources derived from the
-        // swapchain. This automatic detection is why you cannot use a swapchain
-        // as an UAV in D3D12.
+        if !surface_textures.is_empty() {
+            *self.present_wait.lock() = Some((signal_fence.raw.clone(), signal_value));
+        }
 
         Ok(())
     }
@@ -1828,6 +1829,11 @@ impl crate::Queue for Queue {
         let mut swapchain = surface.swap_chain.write();
         let sc = swapchain.as_mut().unwrap();
         sc.acquired_count -= 1;
+
+        if let Some((fence, value)) = &*self.present_wait.lock() {
+            unsafe { self.present_queue.Wait(fence, *value) }
+                .into_device_result("Wait for surface work")?;
+        }
 
         let (interval, flags) = match sc.present_mode {
             // We only allow immediate if ALLOW_TEARING is valid.

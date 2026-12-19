@@ -1089,6 +1089,7 @@ impl crate::Adapter for super::Adapter {
             self.compiler_container.clone(),
             self.options.clone(),
         )?;
+        let present_queue = device.present_queue.clone();
         let idle_fence: Direct3D12::ID3D12Fence = unsafe {
             self.device
                 .CreateFence(0, Direct3D12::D3D12_FENCE_FLAG_NONE)
@@ -1100,6 +1101,8 @@ impl crate::Adapter for super::Adapter {
             device,
             queue: super::Queue {
                 raw: queue,
+                present_queue,
+                present_wait: Mutex::new(None),
                 temp_lists: Mutex::new(Vec::new()),
                 idle_fence,
                 idle_event,

@@ -42,7 +42,7 @@ impl super::Device {
     pub(super) fn new(
         adapter: auxil::dxgi::factory::DxgiAdapter,
         raw: Direct3D12::ID3D12Device,
-        present_queue: Direct3D12::ID3D12CommandQueue,
+        raw_queue: Direct3D12::ID3D12CommandQueue,
         features: wgt::Features,
         limits: &wgt::Limits,
         memory_hints: &wgt::MemoryHints,
@@ -203,8 +203,19 @@ impl super::Device {
             )
         };
 
+        let present_queue: Direct3D12::ID3D12CommandQueue = unsafe {
+            raw.CreateCommandQueue(&Direct3D12::D3D12_COMMAND_QUEUE_DESC {
+                Type: Direct3D12::D3D12_COMMAND_LIST_TYPE_DIRECT,
+                Priority: Direct3D12::D3D12_COMMAND_QUEUE_PRIORITY_NORMAL.0,
+                Flags: Direct3D12::D3D12_COMMAND_QUEUE_FLAG_NONE,
+                NodeMask: 0,
+            })
+        }
+        .into_device_result("Present queue creation")?;
+
         Ok(super::Device {
             raw: raw.clone(),
+            raw_queue,
             present_queue,
             idler: super::Idler { fence: idle_fence },
             features,
@@ -459,7 +470,7 @@ impl super::Device {
     }
 
     pub fn raw_queue(&self) -> &Direct3D12::ID3D12CommandQueue {
-        &self.present_queue
+        &self.raw_queue
     }
 
     pub unsafe fn texture_from_raw(
